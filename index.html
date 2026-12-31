@@ -68,10 +68,14 @@
   }
   .sun { color: var(--sun); }
   .sat { color: var(--sat); }
+  .day.holiday { color: var(--sun); }
   .day.today { border: 2px solid var(--accent); font-weight: 700; }
   .day .mark { height: 1.2em; line-height: 1.2; font-weight: 700; }
   .day[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
   .day.today[aria-pressed="true"] { box-shadow: inset 0 0 0 2px var(--on-accent); }
+  #holidays { margin: 14px 0 0; padding: 0; list-style: none; font-size: .9rem; }
+  #holidays .date { color: var(--sun); font-weight: 700; }
+  #holidays .note { color: var(--muted); }
   #count { margin: 14px 0 0; text-align: center; color: var(--muted); }
 </style>
 </head>
@@ -105,12 +109,16 @@
     </div>
     <div id="weekdays" class="grid"></div>
     <div id="days" class="grid"></div>
+    <ul id="holidays" aria-label="이 달의 공휴일"></ul>
     <p id="count" aria-live="polite"></p>
   </section>
 </main>
 
 <script>
 const KEY = "topic-calendar-v1";
+const HOLIDAY_URL = "https://holidays.hyunbin.page/basic.json";
+const HOLIDAY_KEY = "topic-calendar-holidays-v1";
+const DAY_MS = 24 * 60 * 60 * 1000;
 const WEEKDAYS = ["일", "월", "화", "수", "목", "금", "토"];
 const $ = id => document.getElementById(id);
 
@@ -143,6 +151,77 @@ function dateKey(y, m, d) {
   return `${y}-${String(m + 1).padStart(2, "0")}-${String(d).padStart(2, "0")}`;
 }
 function weekendClass(weekday) { return weekday === 0 ? " sun" : weekday === 6 ? " sat" : ""; }
+
+// 공휴일 형식: { "2026": { "2026-01-01": ["1월 1일"] } }
+// 마지막으로 받은 목록을 저장해 두어 오프라인에서도 표시하고, 하루에 한 번 새로 받는다.
+let holidays = null;
+let holidaysFetchedAt = 0;
+let holidaysLoading = false;
+
+function isHolidayData(data) {
+  return !!data && typeof data === "object" && !Array.isArray(data)
+    && Object.keys(data).some(y => /^\d{4}$/.test(y));
+}
+
+function holidayNames(key) {
+  const names = holidays?.[key.slice(0, 4)]?.[key];
+  return Array.isArray(names) ? names.join(", ") : "";
+}
+
+function loadCachedHolidays() {
+  try {
+    const saved = JSON.parse(localStorage.getItem(HOLIDAY_KEY));
+    if (isHolidayData(saved?.data)) {
+      holidays = saved.data;
+      holidaysFetchedAt = Number(saved.fetchedAt) || 0;
+    }
+  } catch { /* 저장본이 없거나 깨졌으면 새로 받는다 */ }
+}
+
+async function refreshHolidays() {
+  if (holidaysLoading || (holidays && Date.now() - holidaysFetchedAt < DAY_MS)) return;
+  holidaysLoading = true;
+  try {
+    const response = await fetch(HOLIDAY_URL, { referrerPolicy: "no-referrer" });
+    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+    const data = await response.json();
+    if (!isHolidayData(data)) throw new Error("잘못된 공휴일 데이터");
+    holidays = data;
+    holidaysFetchedAt = Date.now();
+    try {
+      localStorage.setItem(HOLIDAY_KEY, JSON.stringify({ fetchedAt: holidaysFetchedAt, data }));
+    } catch { /* 저장하지 못해도 이번 화면에는 표시된다 */ }
+  } catch (error) {
+    console.warn("공휴일을 불러오지 못했습니다.", error);
+  } finally {
+    holidaysLoading = false;
+  }
+  if (activeTopic()) renderCalendar(activeTopic());
+}
+
+function renderHolidays(lastDay) {
+  const items = [];
+  const add = (date, text) => {
+    const li = document.createElement("li");
+    const span = document.createElement("span");
+    span.className = date ? "date" : "note";
+    span.textContent = date || text;
+    li.append(span);
+    if (date) li.append(" " + text);
+    items.push(li);
+  };
+  if (!holidays) {
+    add("", holidaysLoading ? "공휴일을 불러오는 중입니다." : "공휴일을 불러오지 못했습니다. 인터넷 연결을 확인하세요.");
+  } else if (!holidays[year]) {
+    add("", `${year}년 공휴일 정보가 없습니다.`);
+  } else {
+    for (let d = 1; d <= lastDay; d++) {
+      const names = holidayNames(dateKey(year, month, d));
+      if (names) add(`${d}일`, names);
+    }
+  }
+  $("holidays").replaceChildren(...items);
+}
 
 // 문제가 있으면 안내 문구를, 없으면 빈 문자열을 반환
 function nameError(name, exceptId) {
@@ -185,12 +264,14 @@ function renderCalendar(topic) {
   for (let d = 1; d <= lastDay; d++) {
     const key = dateKey(year, month, d);
     const weekday = (firstWeekday + d - 1) % 7;
+    const holiday = holidayNames(key);
     const button = document.createElement("button");
     const mark = document.createElement("span");
     button.type = "button";
-    button.className = "day" + weekendClass(weekday) + (key === todayKey ? " today" : "");
+    button.className = "day" + weekendClass(weekday) + (holiday ? " holiday" : "") + (key === todayKey ? " today" : "");
     if (key === todayKey) button.setAttribute("aria-current", "date");
-    button.setAttribute("aria-label", `${month + 1}월 ${d}일 ${WEEKDAYS[weekday]}요일`);
+    button.setAttribute("aria-label", `${month + 1}월 ${d}일 ${WEEKDAYS[weekday]}요일${holiday ? `, ${holiday}` : ""}`);
+    if (holiday) button.title = holiday;
     if (d === 1) button.style.gridColumnStart = firstWeekday + 1;
     mark.className = "mark";
     button.append(String(d), mark);
@@ -211,6 +292,7 @@ function renderCalendar(topic) {
     cells.push(button);
   }
   $("days").replaceChildren(...cells);
+  renderHolidays(lastDay);
   renderCount(topic);
 }
 
@@ -294,7 +376,9 @@ window.addEventListener("storage", event => {
 
 // 홈 화면 앱을 다시 열었을 때 '오늘' 표시를 갱신
 document.addEventListener("visibilitychange", () => {
-  if (!document.hidden && activeTopic()) renderCalendar(activeTopic());
+  if (document.hidden) return;
+  if (activeTopic()) renderCalendar(activeTopic());
+  refreshHolidays();
 });
 
 $("weekdays").replaceChildren(...WEEKDAYS.map((name, i) => {
@@ -305,8 +389,10 @@ $("weekdays").replaceChildren(...WEEKDAYS.map((name, i) => {
 }));
 
 load();
+loadCachedHolidays();
 if (!activeTopic()) state.activeId = state.topics[0]?.id ?? null;
 render();
+refreshHolidays();
 </script>
 </body>
 </html>
