@@ -14,14 +14,39 @@
     --bg: #f3f5f4; --panel: #ffffff; --text: #1d2523; --muted: #64706c;
     --line: #d9dfdc; --accent: #0f7660; --on-accent: #ffffff; --hover: #e6efec;
     --sun: #c0392b; --sat: #2563b8;
+    --green: #0f7660;
+    --blue: #1f5fbf;
+    --orange: #b34a00;
+    --purple: #6d3fc0;
+    --pink: #b8296f;
+    --cyan: #0b6f8a;
+    --brown: #7a5230;
+    --gray: #4a5568;
   }
   @media (prefers-color-scheme: dark) {
     :root {
       --bg: #141917; --panel: #1d2422; --text: #e6ecea; --muted: #97a39f;
       --line: #35403c; --accent: #4cc3a5; --on-accent: #0b1f19; --hover: #28332f;
       --sun: #f08a7e; --sat: #86b4f5;
+      --green: #4cc3a5;
+      --blue: #7fb0f5;
+      --orange: #f5a05f;
+      --purple: #b79af2;
+      --pink: #f08dba;
+      --cyan: #5cc3de;
+      --brown: #cfa27c;
+      --gray: #a9b5c6;
     }
   }
+  /* 주제 색: 이 속성이 붙은 요소 안에서 강조색이 바뀐다 */
+  [data-color="green"] { --accent: var(--green); }
+  [data-color="blue"] { --accent: var(--blue); }
+  [data-color="orange"] { --accent: var(--orange); }
+  [data-color="purple"] { --accent: var(--purple); }
+  [data-color="pink"] { --accent: var(--pink); }
+  [data-color="cyan"] { --accent: var(--cyan); }
+  [data-color="brown"] { --accent: var(--brown); }
+  [data-color="gray"] { --accent: var(--gray); }
   * { box-sizing: border-box; }
   body {
     margin: 0; padding: 24px 16px; background: var(--bg); color: var(--text);
@@ -48,6 +73,16 @@
     display: block; width: 100%; padding: 10px 12px; resize: vertical;
     background: var(--bg); border: 1px solid var(--line); border-radius: 8px;
   }
+  fieldset { margin: 16px 0 0; padding: 0; border: 0; }
+  legend { margin-bottom: 8px; padding: 0; font-weight: 700; }
+  #colors { display: grid; grid-template-columns: repeat(4, 44px); gap: 8px; }
+  #colors input {
+    appearance: none; -webkit-appearance: none; width: 44px; height: 44px; margin: 0; padding: 0;
+    display: grid; place-items: center; cursor: pointer;
+    background: var(--accent); border: 0; border-radius: 50%;
+  }
+  #colors input:checked { box-shadow: 0 0 0 3px var(--panel), 0 0 0 5px var(--text); }
+  #colors input:checked::after { content: "✓"; color: var(--on-accent); font-weight: 700; }
   dialog .error { min-height: 1.5em; margin: 6px 0; font-size: .9rem; color: var(--sun); }
   dialog .row { justify-content: flex-end; }
   #memoDelete { margin-right: auto; color: var(--sun); }
@@ -59,6 +94,7 @@
   #tabs { display: contents; }
   #addTopic { min-width: 44px; padding: 0; font-size: 1.4rem; line-height: 1; }
   #tabs button { max-width: 100%; overflow-wrap: anywhere; }
+  #tabs button { border: 2px solid var(--accent); }
   #tabs button[aria-selected="true"] {
     background: var(--accent); border-color: var(--accent); color: var(--on-accent); font-weight: 700;
   }
@@ -67,27 +103,36 @@
   #empty { padding: 48px 16px; text-align: center; color: var(--muted); }
   .row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
   .topic { justify-content: space-between; margin-bottom: 16px; }
-  .topic h2 { flex: 1 1 180px; margin: 0; font-size: 1.15rem; overflow-wrap: anywhere; }
+  .topic { flex-wrap: nowrap; }
+  .topic .row { flex: none; }
+  .icon { width: 44px; padding: 0; display: grid; place-items: center; }
+  .icon svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+  .topic h2 { flex: 1; min-width: 0; margin: 0; font-size: 1.15rem; overflow-wrap: anywhere; }
   .nav { justify-content: center; margin-bottom: 12px; }
   #monthLabel { min-width: 8em; text-align: center; font-weight: 700; }
 
   .grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; }
   .weekday { padding: 6px 0; text-align: center; font-size: .85rem; color: var(--muted); }
   .day {
-    height: 60px; padding: 4px; display: flex; flex-direction: column;
-    align-items: center; justify-content: center; font-variant-numeric: tabular-nums;
+    height: 74px; padding: 4px 1px; display: flex; flex-direction: column;
+    align-items: center; justify-content: flex-start; line-height: 1.3; font-variant-numeric: tabular-nums;
     position: relative; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none;
   }
   .sun { color: var(--sun); }
   .sat { color: var(--sat); }
   .day.holiday { color: var(--sun); }
   .day.today { border: 2px solid var(--accent); font-weight: 700; }
-  .day .mark { height: 1.2em; line-height: 1.2; font-weight: 700; }
+  .day .mark { margin-top: auto; line-height: 1.1; font-weight: 700; }
+  .day .name {
+    max-width: 100%; max-height: 2.3em; overflow: hidden; text-align: center;
+    font-size: 9.5px; font-weight: 400; line-height: 1.15; letter-spacing: -.03em; word-break: keep-all; overflow-wrap: anywhere;
+  }
+  @media (min-width: 560px) { .day .name { font-size: 12px; } }
   .day[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
   .day.today[aria-pressed="true"] { box-shadow: inset 0 0 0 2px var(--on-accent); }
   .day.has-memo::after {
-    content: ""; position: absolute; top: 5px; right: 5px;
-    width: 7px; height: 7px; border-radius: 50%; background: var(--accent);
+    content: ""; position: absolute; top: 3px; right: 3px;
+    width: 6px; height: 6px; border-radius: 50%; background: var(--accent);
   }
   .day.has-memo[aria-pressed="true"]::after { background: var(--on-accent); }
   #memos { margin: 14px 0 0; padding: 0; list-style: none; }
@@ -119,8 +164,12 @@
     <div class="row topic">
       <h2 id="topicName"></h2>
       <div class="row">
-        <button id="rename" type="button">이름 변경</button>
-        <button id="remove" type="button">주제 삭제</button>
+        <button id="edit" class="icon" type="button" aria-label="주제 이름과 색상 수정" title="이름·색상 수정">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16zM13 7l4 4"/></svg>
+        </button>
+        <button id="remove" class="icon" type="button" aria-label="주제 삭제" title="주제 삭제">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v5M14 11v5"/></svg>
+        </button>
       </div>
     </div>
     <div class="row nav">
@@ -140,12 +189,16 @@
 
 <dialog id="topicDialog" aria-labelledby="topicLabel">
   <form id="addForm">
-    <label id="topicLabel" for="topicInput">새 주제 이름</label>
+    <label id="topicLabel" for="topicInput"></label>
     <input id="topicInput" maxlength="30" placeholder="예: 운동, 독서" autocomplete="off">
+    <fieldset>
+      <legend>색상</legend>
+      <div id="colors"></div>
+    </fieldset>
     <p id="topicError" class="error" role="alert"></p>
     <div class="row">
       <button id="topicCancel" type="button">취소</button>
-      <button class="primary" type="submit">추가</button>
+      <button id="topicSubmit" class="primary" type="submit"></button>
     </div>
   </form>
 </dialog>
@@ -170,10 +223,14 @@ const HOLIDAY_KEY = "topic-calendar-holidays-v1";
 const LONG_PRESS_MS = 500;
 const DAY_MS = 24 * 60 * 60 * 1000;
 const WEEKDAYS = ["일", "월", "화", "수", "목", "금", "토"];
+const COLORS = {
+  green: "초록", blue: "파랑", orange: "주황", purple: "보라",
+  pink: "분홍", cyan: "청록", brown: "갈색", gray: "회색",
+};
 const $ = id => document.getElementById(id);
 
-// 저장 형식: { activeId, topics: [{ id, name, checks: { "2026-01-31": true }, notes: { "2026-01-31": "메모" } }] }
-// notes는 메모 기능 이전에 만든 주제에는 없을 수 있다.
+// 저장 형식: { activeId, topics: [{ id, name, color, checks: { "2026-01-31": true }, notes: { "2026-01-31": "메모" } }] }
+// notes는 메모 기능 이전에 만든 주제에는 없을 수 있다. color가 없으면 load()에서 정한다.
 let state = { activeId: null, topics: [] };
 const now = new Date();
 let year = now.getFullYear();
@@ -182,10 +239,19 @@ let month = now.getMonth();
 function load() {
   try {
     const saved = JSON.parse(localStorage.getItem(KEY));
-    if (saved && Array.isArray(saved.topics)) state = saved;
+    if (saved && Array.isArray(saved.topics)) {
+      state = saved;
+      for (const t of state.topics) if (!Object.hasOwn(COLORS, t.color)) t.color = nextColor();
+    }
   } catch {
     showMessage("저장된 데이터를 읽지 못했습니다.");
   }
+}
+
+// 가장 적게 쓰인 색을 골라 주제끼리 되도록 겹치지 않게 한다.
+function nextColor() {
+  const used = color => state.topics.filter(t => t.color === color).length;
+  return Object.keys(COLORS).reduce((best, color) => used(color) < used(best) ? color : best);
 }
 
 function save() {
@@ -289,6 +355,7 @@ function render() {
     const selected = t === topic;
     tab.type = "button";
     tab.textContent = t.name;
+    tab.dataset.color = t.color;
     tab.setAttribute("role", "tab");
     tab.setAttribute("aria-selected", selected);
     tab.setAttribute("aria-controls", "panel");
@@ -299,6 +366,7 @@ function render() {
   $("empty").hidden = !!topic;
   $("panel").hidden = !topic;
   if (topic) {
+    $("panel").dataset.color = topic.color;
     $("topicName").textContent = topic.name;
     renderCalendar(topic);
   }
@@ -327,7 +395,15 @@ function renderCalendar(topic) {
     if (holiday) button.title = holiday;
     if (d === 1) button.style.gridColumnStart = firstWeekday + 1;
     mark.className = "mark";
-    button.append(String(d), mark);
+    button.append(String(d));
+    if (holiday) {
+      const name = document.createElement("span");
+      name.className = "name";
+      // 칸이 좁아 괄호 안 설명은 줄인다. 전체 이름은 달력 아래 목록에 나온다.
+      name.textContent = holiday.replace(/\([^)]*\)/g, "");
+      button.append(name);
+    }
+    button.append(mark);
 
     const paint = () => {
       const checked = !!topic.checks[key];
@@ -449,12 +525,21 @@ function goTo(y, m) {
   renderCalendar(activeTopic());
 }
 
-$("addTopic").onclick = () => {
-  $("topicInput").value = "";
+let editingId = null; // null이면 새 주제 추가
+
+function openTopicDialog(topic) {
+  editingId = topic?.id ?? null;
+  $("topicLabel").textContent = topic ? "주제 이름" : "새 주제 이름";
+  $("topicSubmit").textContent = topic ? "저장" : "추가";
+  $("topicInput").value = topic?.name ?? "";
   $("topicError").textContent = "";
+  const color = topic?.color ?? nextColor();
+  for (const input of $("colors").children) input.checked = input.value === color;
   $("topicDialog").showModal();
   $("topicInput").focus();
-};
+}
+$("addTopic").onclick = () => openTopicDialog();
+$("edit").onclick = () => openTopicDialog(activeTopic());
 $("topicCancel").onclick = () => $("topicDialog").close();
 
 $("memoForm").onsubmit = event => {
@@ -468,12 +553,19 @@ $("memoDialog").onclose = () => { suppressClick = false; };
 $("addForm").onsubmit = event => {
   event.preventDefault();
   const name = $("topicInput").value.trim();
-  const error = nameError(name);
+  const error = nameError(name, editingId);
   $("topicError").textContent = error;
   if (error) return;
-  const id = Date.now().toString(36) + Math.random().toString(36).slice(2);
-  state.topics.push({ id, name, checks: {}, notes: {} });
-  state.activeId = id;
+  const color = $("colors").querySelector(":checked").value;
+  const topic = state.topics.find(t => t.id === editingId);
+  if (topic) {
+    topic.name = name;
+    topic.color = color;
+  } else {
+    const id = Date.now().toString(36) + Math.random().toString(36).slice(2);
+    state.topics.push({ id, name, color, checks: {}, notes: {} });
+    state.activeId = id;
+  }
   $("topicDialog").close();
   showMessage("");
   save();
@@ -487,19 +579,6 @@ $("tabs").onkeydown = event => {
   const index = state.topics.findIndex(t => t.id === state.activeId);
   const count = state.topics.length;
   selectTopic(state.topics[(index + step + count) % count].id);
-};
-
-$("rename").onclick = () => {
-  const topic = activeTopic();
-  const input = prompt("새 주제 이름", topic.name);
-  if (input === null) return;
-  const name = input.trim();
-  const error = nameError(name, topic.id);
-  showMessage(error);
-  if (error) return;
-  topic.name = name;
-  save();
-  render();
 };
 
 $("remove").onclick = () => {
@@ -528,6 +607,17 @@ document.addEventListener("visibilitychange", () => {
   if (activeTopic()) renderCalendar(activeTopic());
   refreshHolidays();
 });
+
+$("colors").replaceChildren(...Object.entries(COLORS).map(([value, label]) => {
+  const input = document.createElement("input");
+  input.type = "radio";
+  input.name = "color";
+  input.value = value;
+  input.dataset.color = value;
+  input.title = label;
+  input.setAttribute("aria-label", label);
+  return input;
+}));
 
 $("weekdays").replaceChildren(...WEEKDAYS.map((name, i) => {
   const el = document.createElement("div");
