@@ -1,0 +1,312 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>주제별 체크 달력</title>
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="체크 달력">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="icon" type="image/png" href="apple-touch-icon.png">
+<style>
+  :root {
+    color-scheme: light dark;
+    --bg: #f3f5f4; --panel: #ffffff; --text: #1d2523; --muted: #64706c;
+    --line: #d9dfdc; --accent: #0f7660; --on-accent: #ffffff; --hover: #e6efec;
+    --sun: #c0392b; --sat: #2563b8;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #141917; --panel: #1d2422; --text: #e6ecea; --muted: #97a39f;
+      --line: #35403c; --accent: #4cc3a5; --on-accent: #0b1f19; --hover: #28332f;
+      --sun: #f08a7e; --sat: #86b4f5;
+    }
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; padding: 24px 16px; background: var(--bg); color: var(--text);
+    font-family: "Malgun Gothic", "Apple SD Gothic Neo", system-ui, sans-serif;
+  }
+  main { max-width: 640px; margin: 0 auto; }
+  h1 { font-size: 1.4rem; margin: 0 0 16px; }
+  button, input { font: inherit; color: inherit; }
+  button {
+    min-height: 44px; padding: 6px 14px; cursor: pointer; touch-action: manipulation;
+    background: var(--panel); border: 1px solid var(--line); border-radius: 8px;
+  }
+  @media (hover: hover) { button:hover { background: var(--hover); } }
+  :focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+  [hidden] { display: none !important; }
+
+  #addForm { display: flex; gap: 8px; }
+  #topicInput {
+    flex: 1; min-width: 0; padding: 8px 12px;
+    background: var(--panel); border: 1px solid var(--line); border-radius: 8px;
+  }
+  .primary, .primary:hover { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+  #message { min-height: 1.5em; margin: 6px 0; font-size: .9rem; color: var(--sun); }
+
+  #tabs { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 12px; }
+  #tabs button { max-width: 100%; overflow-wrap: anywhere; }
+  #tabs button[aria-selected="true"] {
+    background: var(--accent); border-color: var(--accent); color: var(--on-accent); font-weight: 700;
+  }
+
+  #panel, #empty { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 16px; }
+  #empty { padding: 48px 16px; text-align: center; color: var(--muted); }
+  .row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+  .topic { justify-content: space-between; margin-bottom: 16px; }
+  .topic h2 { flex: 1 1 180px; margin: 0; font-size: 1.15rem; overflow-wrap: anywhere; }
+  .nav { justify-content: center; margin-bottom: 12px; }
+  #monthLabel { min-width: 8em; text-align: center; font-weight: 700; }
+
+  .grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; }
+  .weekday { padding: 6px 0; text-align: center; font-size: .85rem; color: var(--muted); }
+  .day {
+    height: 60px; padding: 4px; display: flex; flex-direction: column;
+    align-items: center; justify-content: center; font-variant-numeric: tabular-nums;
+  }
+  .sun { color: var(--sun); }
+  .sat { color: var(--sat); }
+  .day.today { border: 2px solid var(--accent); font-weight: 700; }
+  .day .mark { height: 1.2em; line-height: 1.2; font-weight: 700; }
+  .day[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+  .day.today[aria-pressed="true"] { box-shadow: inset 0 0 0 2px var(--on-accent); }
+  #count { margin: 14px 0 0; text-align: center; color: var(--muted); }
+</style>
+</head>
+<body>
+<main>
+  <h1>주제별 체크 달력</h1>
+
+  <form id="addForm">
+    <input id="topicInput" maxlength="30" placeholder="새 주제 (예: 운동, 독서)" aria-label="새 주제 이름" autocomplete="off">
+    <button class="primary" type="submit">주제 추가</button>
+  </form>
+  <p id="message" role="alert"></p>
+
+  <div id="tabs" role="tablist" aria-label="주제"></div>
+
+  <div id="empty">주제를 추가하면 여기에 달력이 나타납니다.</div>
+
+  <section id="panel" role="tabpanel" aria-labelledby="topicName" hidden>
+    <div class="row topic">
+      <h2 id="topicName"></h2>
+      <div class="row">
+        <button id="rename" type="button">이름 변경</button>
+        <button id="remove" type="button">주제 삭제</button>
+      </div>
+    </div>
+    <div class="row nav">
+      <button id="prev" type="button" aria-label="이전 달">◀</button>
+      <span id="monthLabel" aria-live="polite"></span>
+      <button id="next" type="button" aria-label="다음 달">▶</button>
+      <button id="goToday" type="button">오늘</button>
+    </div>
+    <div id="weekdays" class="grid"></div>
+    <div id="days" class="grid"></div>
+    <p id="count" aria-live="polite"></p>
+  </section>
+</main>
+
+<script>
+const KEY = "topic-calendar-v1";
+const WEEKDAYS = ["일", "월", "화", "수", "목", "금", "토"];
+const $ = id => document.getElementById(id);
+
+// 저장 형식: { activeId, topics: [{ id, name, checks: { "2026-01-31": true } }] }
+let state = { activeId: null, topics: [] };
+const now = new Date();
+let year = now.getFullYear();
+let month = now.getMonth();
+
+function load() {
+  try {
+    const saved = JSON.parse(localStorage.getItem(KEY));
+    if (saved && Array.isArray(saved.topics)) state = saved;
+  } catch {
+    showMessage("저장된 데이터를 읽지 못했습니다.");
+  }
+}
+
+function save() {
+  try {
+    localStorage.setItem(KEY, JSON.stringify(state));
+  } catch {
+    showMessage("브라우저에 저장하지 못했습니다. 창을 닫으면 변경 내용이 사라집니다.");
+  }
+}
+
+function showMessage(text) { $("message").textContent = text; }
+function activeTopic() { return state.topics.find(t => t.id === state.activeId); }
+function dateKey(y, m, d) {
+  return `${y}-${String(m + 1).padStart(2, "0")}-${String(d).padStart(2, "0")}`;
+}
+function weekendClass(weekday) { return weekday === 0 ? " sun" : weekday === 6 ? " sat" : ""; }
+
+// 문제가 있으면 안내 문구를, 없으면 빈 문자열을 반환
+function nameError(name, exceptId) {
+  if (!name) return "주제 이름을 입력하세요.";
+  if (name.length > 30) return "주제 이름은 30자까지 쓸 수 있습니다.";
+  if (state.topics.some(t => t.name === name && t.id !== exceptId)) return "이미 있는 주제입니다.";
+  return "";
+}
+
+function render() {
+  const topic = activeTopic();
+  $("tabs").replaceChildren(...state.topics.map(t => {
+    const tab = document.createElement("button");
+    const selected = t === topic;
+    tab.type = "button";
+    tab.textContent = t.name;
+    tab.setAttribute("role", "tab");
+    tab.setAttribute("aria-selected", selected);
+    tab.setAttribute("aria-controls", "panel");
+    tab.tabIndex = selected ? 0 : -1;
+    tab.onclick = () => selectTopic(t.id);
+    return tab;
+  }));
+  $("empty").hidden = !!topic;
+  $("panel").hidden = !topic;
+  if (topic) {
+    $("topicName").textContent = topic.name;
+    renderCalendar(topic);
+  }
+}
+
+function renderCalendar(topic) {
+  $("monthLabel").textContent = `${year}년 ${month + 1}월`;
+  const firstWeekday = new Date(year, month, 1).getDay();
+  const lastDay = new Date(year, month + 1, 0).getDate();
+  const t = new Date();
+  const todayKey = dateKey(t.getFullYear(), t.getMonth(), t.getDate());
+  const cells = [];
+
+  for (let d = 1; d <= lastDay; d++) {
+    const key = dateKey(year, month, d);
+    const weekday = (firstWeekday + d - 1) % 7;
+    const button = document.createElement("button");
+    const mark = document.createElement("span");
+    button.type = "button";
+    button.className = "day" + weekendClass(weekday) + (key === todayKey ? " today" : "");
+    if (key === todayKey) button.setAttribute("aria-current", "date");
+    button.setAttribute("aria-label", `${month + 1}월 ${d}일 ${WEEKDAYS[weekday]}요일`);
+    if (d === 1) button.style.gridColumnStart = firstWeekday + 1;
+    mark.className = "mark";
+    button.append(String(d), mark);
+
+    const paint = () => {
+      const checked = !!topic.checks[key];
+      button.setAttribute("aria-pressed", checked);
+      mark.textContent = checked ? "✓" : "";
+    };
+    button.onclick = () => {
+      if (topic.checks[key]) delete topic.checks[key];
+      else topic.checks[key] = true;
+      save();
+      paint();
+      renderCount(topic);
+    };
+    paint();
+    cells.push(button);
+  }
+  $("days").replaceChildren(...cells);
+  renderCount(topic);
+}
+
+function renderCount(topic) {
+  const keys = Object.keys(topic.checks);
+  const prefix = dateKey(year, month, 1).slice(0, -2);
+  const inMonth = keys.filter(k => k.startsWith(prefix)).length;
+  $("count").textContent = `이 달 ${inMonth}일 체크 · 전체 ${keys.length}일 체크`;
+}
+
+function selectTopic(id) {
+  state.activeId = id;
+  showMessage("");
+  save();
+  render();
+  $("tabs").querySelector('[aria-selected="true"]')?.focus();
+}
+
+function goTo(y, m) {
+  const date = new Date(y, m, 1);
+  year = date.getFullYear();
+  month = date.getMonth();
+  renderCalendar(activeTopic());
+}
+
+$("addForm").onsubmit = event => {
+  event.preventDefault();
+  const name = $("topicInput").value.trim();
+  const error = nameError(name);
+  showMessage(error);
+  if (error) return;
+  const id = Date.now().toString(36) + Math.random().toString(36).slice(2);
+  state.topics.push({ id, name, checks: {} });
+  state.activeId = id;
+  $("topicInput").value = "";
+  save();
+  render();
+};
+
+$("tabs").onkeydown = event => {
+  const step = { ArrowRight: 1, ArrowLeft: -1 }[event.key];
+  if (!step) return;
+  event.preventDefault();
+  const index = state.topics.findIndex(t => t.id === state.activeId);
+  const count = state.topics.length;
+  selectTopic(state.topics[(index + step + count) % count].id);
+};
+
+$("rename").onclick = () => {
+  const topic = activeTopic();
+  const input = prompt("새 주제 이름", topic.name);
+  if (input === null) return;
+  const name = input.trim();
+  const error = nameError(name, topic.id);
+  showMessage(error);
+  if (error) return;
+  topic.name = name;
+  save();
+  render();
+};
+
+$("remove").onclick = () => {
+  const topic = activeTopic();
+  if (!confirm(`'${topic.name}' 주제와 체크 기록을 모두 삭제할까요? 되돌릴 수 없습니다.`)) return;
+  const index = state.topics.indexOf(topic);
+  state.topics.splice(index, 1);
+  state.activeId = (state.topics[index] || state.topics[index - 1])?.id ?? null;
+  showMessage("");
+  save();
+  render();
+};
+
+$("prev").onclick = () => goTo(year, month - 1);
+$("next").onclick = () => goTo(year, month + 1);
+$("goToday").onclick = () => { const t = new Date(); goTo(t.getFullYear(), t.getMonth()); };
+
+// 다른 창에서 바꾼 내용을 반영해 서로 덮어쓰지 않게 함
+window.addEventListener("storage", event => {
+  if (event.key === KEY) { load(); render(); }
+});
+
+// 홈 화면 앱을 다시 열었을 때 '오늘' 표시를 갱신
+document.addEventListener("visibilitychange", () => {
+  if (!document.hidden && activeTopic()) renderCalendar(activeTopic());
+});
+
+$("weekdays").replaceChildren(...WEEKDAYS.map((name, i) => {
+  const el = document.createElement("div");
+  el.className = "weekday" + weekendClass(i);
+  el.textContent = name;
+  return el;
+}));
+
+load();
+if (!activeTopic()) state.activeId = state.topics[0]?.id ?? null;
+render();
+</script>
+</body>
+</html>
