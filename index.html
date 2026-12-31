@@ -142,6 +142,11 @@
   #memos .date { flex: none; font-weight: 700; }
   #memos .text { min-width: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
   #hint { margin: 4px 0 0; text-align: center; font-size: .85rem; color: var(--muted); }
+  #backup { margin-top: 16px; text-align: center; }
+  #backup .row { justify-content: center; }
+  #backup button:disabled { opacity: .5; cursor: default; }
+  #backupMessage { margin: 8px 0 0; font-size: .9rem; color: var(--muted); }
+  #backupMessage.failed { color: var(--sun); }
   #holidays { margin: 14px 0 0; padding: 0; list-style: none; font-size: .9rem; }
   #holidays .date { color: var(--sun); font-weight: 700; }
   #holidays .note { color: var(--muted); }
@@ -184,6 +189,15 @@
     <ul id="holidays" aria-label="이 달의 공휴일"></ul>
     <p id="count" aria-live="polite"></p>
     <p id="hint">날짜를 길게 누르면 메모를 쓸 수 있습니다.</p>
+  </section>
+
+  <section id="backup" aria-label="백업">
+    <div class="row">
+      <button id="exportData" type="button">백업 저장</button>
+      <button id="importData" type="button">백업 불러오기</button>
+      <input id="importFile" type="file" accept=".json,application/json" hidden>
+    </div>
+    <p id="backupMessage" role="status"></p>
   </section>
 </main>
 
@@ -257,8 +271,10 @@ function nextColor() {
 function save() {
   try {
     localStorage.setItem(KEY, JSON.stringify(state));
+    return true;
   } catch {
     showMessage("브라우저에 저장하지 못했습니다. 창을 닫으면 변경 내용이 사라집니다.");
+    return false;
   }
 }
 
@@ -364,6 +380,7 @@ function render() {
     return tab;
   }));
   $("empty").hidden = !!topic;
+  $("exportData").disabled = !topic;
   $("panel").hidden = !topic;
   if (topic) {
     $("panel").dataset.color = topic.color;
@@ -590,6 +607,87 @@ $("remove").onclick = () => {
   showMessage("");
   save();
   render();
+};
+
+function backupMessage(text, failed = false) {
+  $("backupMessage").textContent = text;
+  $("backupMessage").classList.toggle("failed", failed);
+}
+
+$("exportData").onclick = async () => {
+  const t = new Date();
+  const fileName = `topic-calendar-${dateKey(t.getFullYear(), t.getMonth(), t.getDate())}.json`;
+  const backup = { app: "topic-calendar", version: 1, exportedAt: t.toISOString(), topics: state.topics };
+  const file = new File([JSON.stringify(backup, null, 2)], fileName, { type: "application/json" });
+  backupMessage("");
+
+  // 아이폰의 홈 화면 앱에서는 다운로드가 불안정해 공유 창의 '파일에 저장'을 쓴다.
+  if (matchMedia("(pointer: coarse)").matches && navigator.canShare?.({ files: [file] })) {
+    try {
+      await navigator.share({ files: [file] });
+      backupMessage("백업 파일을 내보냈습니다.");
+      return;
+    } catch (error) {
+      if (error.name === "AbortError") return; // 사용자가 공유 창을 닫음
+    }
+  }
+  const link = document.createElement("a");
+  link.href = URL.createObjectURL(file);
+  link.download = fileName;
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(link.href), 60000);
+  backupMessage(`${fileName} 파일로 다운로드합니다.`);
+};
+
+// 백업 파일에서 필요한 값만 검사해 가져온다. 백업 파일이 아니면 null을 반환한다.
+function parseBackup(text) {
+  let data;
+  try { data = JSON.parse(text); } catch { return null; }
+  if (data?.app !== "topic-calendar" || data.version !== 1 || !Array.isArray(data.topics)) return null;
+  const isDate = key => /^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/.test(key);
+  const ids = new Set();
+  const topics = [];
+  for (const t of data.topics) {
+    const name = typeof t?.name === "string" ? t.name.trim().slice(0, 30) : "";
+    if (!name || typeof t.id !== "string" || !t.id || ids.has(t.id)) return null;
+    ids.add(t.id);
+    const checks = {};
+    const notes = {};
+    for (const [key, value] of Object.entries(t.checks ?? {})) {
+      if (isDate(key) && value === true) checks[key] = true;
+    }
+    for (const [key, value] of Object.entries(t.notes ?? {})) {
+      if (isDate(key) && typeof value === "string" && value) notes[key] = value.slice(0, 200);
+    }
+    topics.push({ id: t.id, name, color: Object.hasOwn(COLORS, t.color) ? t.color : "green", checks, notes });
+  }
+  return topics.length ? topics : null;
+}
+
+$("importData").onclick = () => $("importFile").click();
+$("importFile").onchange = async () => {
+  const file = $("importFile").files[0];
+  if (!file) return;
+  backupMessage("");
+  let topics = null;
+  try {
+    if (file.size <= 5 * 1024 * 1024) topics = parseBackup(await file.text());
+  } catch { /* 읽지 못한 파일은 아래에서 안내한다 */ }
+  $("importFile").value = ""; // 같은 파일을 다시 고를 수 있게 함
+  if (!topics) return backupMessage("이 앱의 백업 파일이 아니거나 파일이 손상되었습니다. 기존 기록은 그대로입니다.", true);
+
+  const names = topics.map(t => t.name).join(", ");
+  if (state.topics.length && !confirm(`백업의 주제 ${topics.length}개(${names})를 불러올까요?\n\n지금 있는 주제 ${state.topics.length}개와 체크, 메모는 모두 백업 내용으로 바뀌며 되돌릴 수 없습니다.`)) return;
+  const previous = state;
+  state = { activeId: topics[0].id, topics };
+  if (!save()) {
+    state = previous;
+    showMessage("");
+    return backupMessage("저장 공간이 부족해 불러오지 못했습니다. 기존 기록은 그대로입니다.", true);
+  }
+  showMessage("");
+  render();
+  backupMessage(`주제 ${topics.length}개를 불러왔습니다.`);
 };
 
 $("prev").onclick = () => goTo(year, month - 1);
