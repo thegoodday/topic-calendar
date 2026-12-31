@@ -29,7 +29,7 @@
   }
   main { max-width: 640px; margin: 0 auto; }
   h1 { font-size: 1.4rem; margin: 0 0 16px; }
-  button, input { font: inherit; color: inherit; }
+  button, input, textarea { font: inherit; color: inherit; }
   button {
     min-height: 44px; padding: 6px 14px; cursor: pointer; touch-action: manipulation;
     background: var(--panel); border: 1px solid var(--line); border-radius: 8px;
@@ -38,15 +38,26 @@
   :focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
   [hidden] { display: none !important; }
 
-  #addForm { display: flex; gap: 8px; }
-  #topicInput {
-    flex: 1; min-width: 0; padding: 8px 12px;
-    background: var(--panel); border: 1px solid var(--line); border-radius: 8px;
+  dialog {
+    width: min(420px, calc(100% - 32px)); margin: 12vh auto auto; padding: 20px;
+    background: var(--panel); color: var(--text); border: 1px solid var(--line); border-radius: 12px;
   }
+  dialog::backdrop { background: rgb(0 0 0 / .5); }
+  dialog label { display: block; margin-bottom: 10px; font-weight: 700; }
+  dialog input, dialog textarea {
+    display: block; width: 100%; padding: 10px 12px; resize: vertical;
+    background: var(--bg); border: 1px solid var(--line); border-radius: 8px;
+  }
+  dialog .error { min-height: 1.5em; margin: 6px 0; font-size: .9rem; color: var(--sun); }
+  dialog .row { justify-content: flex-end; }
+  #memoDelete { margin-right: auto; color: var(--sun); }
   .primary, .primary:hover { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
-  #message { min-height: 1.5em; margin: 6px 0; font-size: .9rem; color: var(--sun); }
+  #message { margin: 0 0 12px; font-size: .9rem; color: var(--sun); }
+  #message:empty { display: none; }
 
-  #tabs { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 12px; }
+  .tabbar { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 12px; }
+  #tabs { display: contents; }
+  #addTopic { min-width: 44px; padding: 0; font-size: 1.4rem; line-height: 1; }
   #tabs button { max-width: 100%; overflow-wrap: anywhere; }
   #tabs button[aria-selected="true"] {
     background: var(--accent); border-color: var(--accent); color: var(--on-accent); font-weight: 700;
@@ -65,6 +76,7 @@
   .day {
     height: 60px; padding: 4px; display: flex; flex-direction: column;
     align-items: center; justify-content: center; font-variant-numeric: tabular-nums;
+    position: relative; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none;
   }
   .sun { color: var(--sun); }
   .sat { color: var(--sat); }
@@ -73,6 +85,18 @@
   .day .mark { height: 1.2em; line-height: 1.2; font-weight: 700; }
   .day[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
   .day.today[aria-pressed="true"] { box-shadow: inset 0 0 0 2px var(--on-accent); }
+  .day.has-memo::after {
+    content: ""; position: absolute; top: 5px; right: 5px;
+    width: 7px; height: 7px; border-radius: 50%; background: var(--accent);
+  }
+  .day.has-memo[aria-pressed="true"]::after { background: var(--on-accent); }
+  #memos { margin: 14px 0 0; padding: 0; list-style: none; }
+  #memos button {
+    display: flex; gap: 10px; width: 100%; margin-bottom: 6px; text-align: left; align-items: baseline;
+  }
+  #memos .date { flex: none; font-weight: 700; }
+  #memos .text { min-width: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+  #hint { margin: 4px 0 0; text-align: center; font-size: .85rem; color: var(--muted); }
   #holidays { margin: 14px 0 0; padding: 0; list-style: none; font-size: .9rem; }
   #holidays .date { color: var(--sun); font-weight: 700; }
   #holidays .note { color: var(--muted); }
@@ -83,15 +107,13 @@
 <main>
   <h1>주제별 체크 달력</h1>
 
-  <form id="addForm">
-    <input id="topicInput" maxlength="30" placeholder="새 주제 (예: 운동, 독서)" aria-label="새 주제 이름" autocomplete="off">
-    <button class="primary" type="submit">주제 추가</button>
-  </form>
+  <div class="tabbar">
+    <div id="tabs" role="tablist" aria-label="주제"></div>
+    <button id="addTopic" type="button" aria-label="주제 추가" title="주제 추가">+</button>
+  </div>
   <p id="message" role="alert"></p>
 
-  <div id="tabs" role="tablist" aria-label="주제"></div>
-
-  <div id="empty">주제를 추가하면 여기에 달력이 나타납니다.</div>
+  <div id="empty">+ 버튼을 눌러 주제를 추가하면 여기에 달력이 나타납니다.</div>
 
   <section id="panel" role="tabpanel" aria-labelledby="topicName" hidden>
     <div class="row topic">
@@ -109,20 +131,49 @@
     </div>
     <div id="weekdays" class="grid"></div>
     <div id="days" class="grid"></div>
+    <ul id="memos" aria-label="이 달의 메모"></ul>
     <ul id="holidays" aria-label="이 달의 공휴일"></ul>
     <p id="count" aria-live="polite"></p>
+    <p id="hint">날짜를 길게 누르면 메모를 쓸 수 있습니다.</p>
   </section>
 </main>
+
+<dialog id="topicDialog" aria-labelledby="topicLabel">
+  <form id="addForm">
+    <label id="topicLabel" for="topicInput">새 주제 이름</label>
+    <input id="topicInput" maxlength="30" placeholder="예: 운동, 독서" autocomplete="off">
+    <p id="topicError" class="error" role="alert"></p>
+    <div class="row">
+      <button id="topicCancel" type="button">취소</button>
+      <button class="primary" type="submit">추가</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="memoDialog" aria-labelledby="memoLabel">
+  <form id="memoForm">
+    <label id="memoLabel" for="memoInput"></label>
+    <textarea id="memoInput" rows="4" maxlength="200" placeholder="간단한 메모 (200자까지)"></textarea>
+    <p class="error"></p>
+    <div class="row">
+      <button id="memoDelete" type="button">메모 삭제</button>
+      <button id="memoCancel" type="button">취소</button>
+      <button class="primary" type="submit">저장</button>
+    </div>
+  </form>
+</dialog>
 
 <script>
 const KEY = "topic-calendar-v1";
 const HOLIDAY_URL = "https://holidays.hyunbin.page/basic.json";
 const HOLIDAY_KEY = "topic-calendar-holidays-v1";
+const LONG_PRESS_MS = 500;
 const DAY_MS = 24 * 60 * 60 * 1000;
 const WEEKDAYS = ["일", "월", "화", "수", "목", "금", "토"];
 const $ = id => document.getElementById(id);
 
-// 저장 형식: { activeId, topics: [{ id, name, checks: { "2026-01-31": true } }] }
+// 저장 형식: { activeId, topics: [{ id, name, checks: { "2026-01-31": true }, notes: { "2026-01-31": "메모" } }] }
+// notes는 메모 기능 이전에 만든 주제에는 없을 수 있다.
 let state = { activeId: null, topics: [] };
 const now = new Date();
 let year = now.getFullYear();
@@ -265,12 +316,14 @@ function renderCalendar(topic) {
     const key = dateKey(year, month, d);
     const weekday = (firstWeekday + d - 1) % 7;
     const holiday = holidayNames(key);
+    const memo = topic.notes?.[key];
     const button = document.createElement("button");
     const mark = document.createElement("span");
     button.type = "button";
-    button.className = "day" + weekendClass(weekday) + (holiday ? " holiday" : "") + (key === todayKey ? " today" : "");
+    button.className = "day" + weekendClass(weekday) + (holiday ? " holiday" : "") + (memo ? " has-memo" : "") + (key === todayKey ? " today" : "");
     if (key === todayKey) button.setAttribute("aria-current", "date");
-    button.setAttribute("aria-label", `${month + 1}월 ${d}일 ${WEEKDAYS[weekday]}요일${holiday ? `, ${holiday}` : ""}`);
+    button.setAttribute("aria-label", `${month + 1}월 ${d}일 ${WEEKDAYS[weekday]}요일${holiday ? `, ${holiday}` : ""}${memo ? ", 메모 있음" : ""}`);
+    button.dataset.key = key;
     if (holiday) button.title = holiday;
     if (d === 1) button.style.gridColumnStart = firstWeekday + 1;
     mark.className = "mark";
@@ -281,7 +334,9 @@ function renderCalendar(topic) {
       button.setAttribute("aria-pressed", checked);
       mark.textContent = checked ? "✓" : "";
     };
+    addLongPress(button, () => openMemo(topic.id, key));
     button.onclick = () => {
+      if (suppressClick) { suppressClick = false; return; }
       if (topic.checks[key]) delete topic.checks[key];
       else topic.checks[key] = true;
       save();
@@ -292,8 +347,84 @@ function renderCalendar(topic) {
     cells.push(button);
   }
   $("days").replaceChildren(...cells);
+  renderMemos(topic, lastDay);
   renderHolidays(lastDay);
   renderCount(topic);
+}
+
+// 길게 누른 뒤 손을 뗄 때 발생하는 click이 체크를 바꾸지 않게 막는다.
+let suppressClick = false;
+
+function addLongPress(button, action) {
+  let timer = 0;
+  let startX = 0;
+  let startY = 0;
+  const cancel = () => clearTimeout(timer);
+  const fire = () => { cancel(); suppressClick = true; action(); };
+  button.onpointerdown = event => {
+    cancel();
+    suppressClick = false;
+    if (!event.isPrimary || event.button !== 0) return;
+    startX = event.clientX;
+    startY = event.clientY;
+    timer = setTimeout(fire, LONG_PRESS_MS);
+  };
+  button.onpointermove = event => {
+    if (Math.hypot(event.clientX - startX, event.clientY - startY) > 10) cancel();
+  };
+  button.onpointerup = button.onpointercancel = button.onpointerleave = cancel;
+  // PC에서는 마우스 오른쪽 버튼이나 키보드 메뉴 키로도 열 수 있다.
+  button.oncontextmenu = event => { event.preventDefault(); fire(); };
+}
+
+let memoTarget = null;
+
+function openMemo(topicId, key) {
+  if ($("memoDialog").open) return;
+  const memo = state.topics.find(t => t.id === topicId)?.notes?.[key] || "";
+  const [y, m, d] = key.split("-").map(Number);
+  memoTarget = { topicId, key };
+  $("memoLabel").textContent = `${y}년 ${m}월 ${d}일 메모`;
+  $("memoInput").value = memo;
+  $("memoDelete").hidden = !memo;
+  $("memoDialog").showModal();
+  $("memoInput").focus();
+}
+
+function saveMemo(text) {
+  const { topicId, key } = memoTarget;
+  const topic = state.topics.find(t => t.id === topicId);
+  $("memoDialog").close();
+  if (!topic) return showMessage("주제가 삭제되어 메모를 저장하지 못했습니다.");
+  topic.notes ??= {};
+  if (text) topic.notes[key] = text;
+  else delete topic.notes[key];
+  save();
+  render();
+  document.querySelector(`.day[data-key="${key}"]`)?.focus({ preventScroll: true });
+}
+
+function renderMemos(topic, lastDay) {
+  const items = [];
+  for (let d = 1; d <= lastDay; d++) {
+    const key = dateKey(year, month, d);
+    const memo = topic.notes?.[key];
+    if (!memo) continue;
+    const li = document.createElement("li");
+    const button = document.createElement("button");
+    const date = document.createElement("span");
+    const text = document.createElement("span");
+    button.type = "button";
+    date.className = "date";
+    date.textContent = `${d}일`;
+    text.className = "text";
+    text.textContent = memo;
+    button.append(date, text);
+    button.onclick = () => openMemo(topic.id, key);
+    li.append(button);
+    items.push(li);
+  }
+  $("memos").replaceChildren(...items);
 }
 
 function renderCount(topic) {
@@ -318,16 +449,33 @@ function goTo(y, m) {
   renderCalendar(activeTopic());
 }
 
+$("addTopic").onclick = () => {
+  $("topicInput").value = "";
+  $("topicError").textContent = "";
+  $("topicDialog").showModal();
+  $("topicInput").focus();
+};
+$("topicCancel").onclick = () => $("topicDialog").close();
+
+$("memoForm").onsubmit = event => {
+  event.preventDefault();
+  saveMemo($("memoInput").value.trim());
+};
+$("memoDelete").onclick = () => saveMemo("");
+$("memoCancel").onclick = () => $("memoDialog").close();
+$("memoDialog").onclose = () => { suppressClick = false; };
+
 $("addForm").onsubmit = event => {
   event.preventDefault();
   const name = $("topicInput").value.trim();
   const error = nameError(name);
-  showMessage(error);
+  $("topicError").textContent = error;
   if (error) return;
   const id = Date.now().toString(36) + Math.random().toString(36).slice(2);
-  state.topics.push({ id, name, checks: {} });
+  state.topics.push({ id, name, checks: {}, notes: {} });
   state.activeId = id;
-  $("topicInput").value = "";
+  $("topicDialog").close();
+  showMessage("");
   save();
   render();
 };
@@ -356,7 +504,7 @@ $("rename").onclick = () => {
 
 $("remove").onclick = () => {
   const topic = activeTopic();
-  if (!confirm(`'${topic.name}' 주제와 체크 기록을 모두 삭제할까요? 되돌릴 수 없습니다.`)) return;
+  if (!confirm(`'${topic.name}' 주제의 체크 기록과 메모를 모두 삭제할까요? 되돌릴 수 없습니다.`)) return;
   const index = state.topics.indexOf(topic);
   state.topics.splice(index, 1);
   state.activeId = (state.topics[index] || state.topics[index - 1])?.id ?? null;
