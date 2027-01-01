@@ -100,6 +100,8 @@
   }
 
   #panel, #empty { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 16px; }
+  /* 세로 스크롤과 확대는 그대로 두고 가로 쓸기만 앱에서 처리한다 */
+  #panel { touch-action: pan-y pinch-zoom; overflow-x: clip; }
   #empty { padding: 48px 16px; text-align: center; color: var(--muted); }
   .row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
   .topic { justify-content: space-between; margin-bottom: 16px; }
@@ -188,7 +190,7 @@
     <ul id="memos" aria-label="이 달의 메모"></ul>
     <ul id="holidays" aria-label="이 달의 공휴일"></ul>
     <p id="count" aria-live="polite"></p>
-    <p id="hint">날짜를 길게 누르면 메모를 쓸 수 있습니다.</p>
+    <p id="hint">날짜를 길게 누르면 메모를 쓸 수 있습니다.<br>좌우로 쓸면 달이 바뀝니다.</p>
   </section>
 
   <section id="backup" aria-label="백업">
@@ -689,6 +691,30 @@ $("importFile").onchange = async () => {
   render();
   backupMessage(`주제 ${topics.length}개를 불러왔습니다.`);
 };
+
+// 달력을 왼쪽으로 쓸면 다음 달, 오른쪽으로 쓸면 이전 달로 이동한다.
+let swipe = null;
+$("panel").addEventListener("touchstart", event => {
+  const touch = event.touches[0];
+  swipe = event.touches.length === 1 ? { x: touch.clientX, y: touch.clientY, time: Date.now() } : null;
+}, { passive: true });
+$("panel").addEventListener("touchcancel", () => { swipe = null; });
+$("panel").addEventListener("touchend", event => {
+  const start = swipe;
+  swipe = null;
+  if (!start || $("memoDialog").open) return;
+  const dx = event.changedTouches[0].clientX - start.x;
+  const dy = event.changedTouches[0].clientY - start.y;
+  if (Math.abs(dx) < 50 || Math.abs(dx) < Math.abs(dy) * 1.5 || Date.now() - start.time > 800) return;
+  event.preventDefault(); // 손을 뗀 자리의 날짜가 체크되지 않게 함
+  const direction = dx < 0 ? 1 : -1;
+  goTo(year, month + direction);
+  if (!matchMedia("(prefers-reduced-motion: reduce)").matches) {
+    $("days").animate?.(
+      [{ transform: `translateX(${direction * 40}px)`, opacity: 0.3 }, { transform: "none", opacity: 1 }],
+      { duration: 180, easing: "ease-out" });
+  }
+});
 
 $("prev").onclick = () => goTo(year, month - 1);
 $("next").onclick = () => goTo(year, month + 1);
